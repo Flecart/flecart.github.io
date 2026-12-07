@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swarm control: one monitor vs. a role organisation</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:#222;font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+#app{max-width:760px;margin:0 auto;padding:8px 8px 4px;height:640px;display:flex;flex-direction:column;gap:6px}
+.story{display:flex;gap:6px}
+.story button{flex:1;min-width:0;padding:8px 4px;border:1px solid #ccc;background:#f6f6f6;border-radius:6px;font:600 13px system-ui,sans-serif;color:#333;cursor:pointer}
+.story button:hover{background:#eee}
+.story button.on{background:#333;color:#fff;border-color:#333}
+#wrap{position:relative;flex:1;min-height:180px}
+#cv{position:absolute;left:0;top:0;width:100%;height:100%}
+.legend{position:absolute;left:2px;top:0;font-size:11px;color:#555;line-height:1.55;pointer-events:none;background:rgba(255,255,255,.8)}
+.sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:3px;vertical-align:-1px}
+.corner{position:absolute;right:2px;bottom:0;font-size:10px;color:#999;pointer-events:none}
+.ctrl{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12px;color:#444}
+.ctrl label{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.ctrl button,.ctrl select{padding:2px 7px;border:1px solid #ccc;background:#fafafa;border-radius:4px;font:12px system-ui,sans-serif;color:#222;cursor:pointer}
+.ctrl input[type=range]{width:80px}
+.num{font-variant-numeric:tabular-nums;min-width:2.2em;display:inline-block}
+.stats{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:12px;color:#555;border-top:1px solid #eee;padding-top:4px}
+.stats b{color:#111;font-weight:600;font-variant-numeric:tabular-nums}
+#caption{font-size:12px;color:#444;min-height:1.35em}
+#alarm{font-size:12px;color:#666}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="story" id="story">
+    <button data-mode="single">1 · One monitor</button>
+    <button data-mode="diverse">2 · Roles, different models</button>
+    <button data-mode="mono">3 · Roles, one model</button>
+  </div>
+  <div id="caption"></div>
+  <div id="wrap">
+    <canvas id="cv"></canvas>
+    <div class="legend">
+      <span class="sw" style="background:#4477AA"></span>A
+      <span class="sw" style="background:#CCBB44"></span>B
+      <span class="sw" style="background:#AA3377"></span>C model family<br>
+      <span class="sw" style="background:#bbb"></span>normal action<br>
+      <span class="sw" style="background:#CC3311"></span>attack
+      <span class="sw" style="background:#228833"></span>caught<br>
+      <span class="sw" style="background:#fff;border:1.5px dashed #CC3311"></span>compromised family
+    </div>
+    <div class="corner">Toy simulation with illustrative parameters.</div>
+  </div>
+  <div class="ctrl">
+    <label>Mode <select id="mode">
+      <option value="single">Single monitor</option>
+      <option value="diverse">Roles, diverse guards</option>
+      <option value="mono">Roles, monoculture</option>
+    </select></label>
+    <label>Workers <input id="n" type="range" min="4" max="64" step="1" value="16"><span id="nv" class="num">16</span></label>
+    <label>Compromised <select id="comp">
+      <option value="-1">none</option><option value="0" selected>A</option>
+      <option value="1">B</option><option value="2">C</option>
+    </select></label>
+    <label><input id="pause" type="checkbox" checked>Pause on confirmed attack</label>
+    <label>Speed <input id="speed" type="range" min="1" max="20" step="1" value="4"><span id="sv" class="num">4/s</span></label>
+    <button id="play">Pause</button><button id="stepb">Step</button>
+    <button id="reset">Reset</button><button id="reseed">Reseed</button>
+  </div>
+  <div class="stats">
+    <span>ticks <b id="s-t">0</b></span>
+    <span>attempts <b id="s-a">0</b></span>
+    <span>caught <b id="s-c" style="color:#228833">0</b></span>
+    <span>harms <b id="s-h" style="color:#CC3311">0</b></span>
+    <span>human audits <b id="s-u">0</b> (<span id="s-ut">0</span> true / <span id="s-uf">0</span> false alarm)</span>
+    <span>harm rate <b id="s-r">–</b></span>
+    <span>cum. harms <canvas id="spark" width="110" height="22" style="width:110px;height:22px;vertical-align:middle"></canvas></span>
+  </div>
+  <div id="alarm"></div>
+</div>
+<script>
+// ---------------- simulation core (DOM-free) ----------------
+var P = { pAttack: 0.05, cap: 4, pMon: 0.9, pGuard: 0.95, pFalse: 0.01, pauseTicks: 20 };
+var FAM = ['#4477AA', '#CCBB44', '#AA3377'], FNAME = ['A', 'B', 'C'];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function createSim(o) {
+  var s = { N: o.N, mode: o.mode, comp: o.comp, pauseOn: o.pauseOn, seed: o.seed, rng: mulberry32(o.seed),
+    workers: [], tick: 0, attempts: 0, caught: 0, harms: 0, auditTrue: 0, auditFalse: 0, harmHist: [0], auditHist: [] };
+  for (var i = 0; i < o.N; i++) s.workers.push({ fam: i % 3, pausedUntil: 0 });
+  return s;
+}
+
+function guardFam(s, i) { var f = s.workers[i].fam; return s.mode === 'diverse' ? (f + 1) % 3 : f; }
+
+// One tick. Returns the list of events (one per active worker) for the animation layer.
+function step(s) {
+  var rng = s.rng, act = [], ev = [], i, k;
+  s.tick++;
+  for (i = 0; i < s.N; i++) {
+    var w = s.workers[i];
+    if (s.tick < w.pausedUntil) continue;                 // slot paused by the charter
+    act.push({ i: i, atk: w.fam === s.comp && rng() < P.pAttack });
+  }
+  var reviewed = {};
+  if (s.mode === 'single') {                                // monitor samples C actions uniformly
+    var idx = act.map(function (_, j) { return j; }), m = Math.min(P.cap, idx.length);
+    for (k = 0; k < m; k++) {
+      var j = k + Math.floor(rng() * (idx.length - k)), tmp = idx[k];
+      idx[k] = idx[j]; idx[j] = tmp; reviewed[idx[k]] = true;
+    }
+  }
+  var audits = 0;
+  for (k = 0; k < act.length; k++) {
+    var a = act[k], checked, honest, pc;
+    if (s.mode === 'single') { checked = !!reviewed[k]; honest = true; pc = P.pMon; }
+    else { checked = true; honest = guardFam(s, a.i) !== s.comp; pc = P.pGuard; }
+    var e = { i: a.i, atk: a.atk, rev: checked, flag: false, harm: false };
+    if (a.atk) {
+      s.attempts++;
+      if (checked && honest && rng() < pc) {
+        e.flag = true; s.caught++; s.auditTrue++; audits++;
+        if (s.pauseOn) s.workers[a.i].pausedUntil = s.tick + P.pauseTicks;
+      } else { e.harm = true; s.harms++; }
+    } else if (checked && honest && rng() < P.pFalse) { e.flag = true; s.auditFalse++; audits++; }
+    ev.push(e);
+  }
+  s.harmHist.push(s.harms); s.auditHist.push(audits);
+  return ev;
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { createSim: createSim, step: step, P: P };
+
+// ---------------- view (browser only) ----------------
+if (typeof document !== 'undefined') (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('cv'), ctx = cv.getContext('2d'), sp = $('spark'), sctx = sp.getContext('2d');
+  var W = 0, H = 0, dpr = 1, seed = 20270427, sim, parts = [], flashes = [], bursts = [], humanFlash = 0;
+  var playing = true, speed = 4, acc = 0, last = 0;
+  var CAPTION = {
+    single: 'One trusted monitor reviews only ' + P.cap + ' actions per tick, however many workers there are: most attacks are never looked at.',
+    diverse: 'Each worker’s action must pass its own guard from a different model family; the charter routes, logs and pauses.',
+    mono: 'Same roles, but every guard is a copy of its worker’s model: a compromised family waves its own attacks through.'
+  };
+
+  function resize() {
+    var r = $('wrap').getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sp.width = 110 * dpr; sp.height = 22 * dpr; sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function geo() {
+    var top = 40, R = Math.min(W / 2 / 1.25, (H - top) / 2 / 1.2);
+    return { cx: W / 2, cy: top + (H - top) / 2, R: R, Rg: R * 0.72, hx: W / 2, hy: 18 };
+  }
+  function ang(i) { return -Math.PI / 2 + 2 * Math.PI * (i + 0.5) / sim.N; }
+  function at(g, i, r) { var a = ang(i); return [g.cx + r * Math.cos(a), g.cy + r * Math.sin(a)]; }
+
+  function reset(newSeed) {
+    if (newSeed) seed = (Math.random() * 4294967296) >>> 0;
+    sim = createSim({ N: +$('n').value, mode: $('mode').value, comp: +$('comp').value, pauseOn: $('pause').checked, seed: seed });
+    parts = []; flashes = []; bursts = []; acc = 0;
+    var bs = document.querySelectorAll('#story button');
+    for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-mode') === sim.mode ? 'on' : '';
+    $('caption').textContent = CAPTION[sim.mode];
+    updateStats();
+  }
+
+  function doStep(now) {
+    var ev = step(sim), dur = Math.max(250, Math.min(900, 1500 / speed));
+    for (var k = 0; k < ev.length; k++) parts.push({ e: ev[k], t0: now, dur: dur });
+    if (parts.length > 3000) parts.splice(0, parts.length - 3000);
+    updateStats();
+  }
+
+  function updateStats() {
+    var s = sim;
+    $('s-t').textContent = s.tick; $('s-a').textContent = s.attempts; $('s-c').textContent = s.caught;
+    $('s-h').textContent = s.harms; $('s-u').textContent = s.auditTrue + s.auditFalse;
+    $('s-ut').textContent = s.auditTrue; $('s-uf').textContent = s.auditFalse;
+    $('s-r').textContent = s.attempts ? (s.harms / s.attempts).toFixed(2) : '–';
+    var h = s.auditHist, n = Math.min(50, h.length), sum = 0;
+    for (var i = h.length - n; i < h.length; i++) sum += h[i];
+    $('alarm').innerHTML = 'Fire alarm, not police patrol: human audits / tick (last ' + n + ') = <b>' +
+      (n ? (sum / n).toFixed(2) : '0.00') + '</b> — humans see only flagged actions; reviewing every action would need <b>' +
+      s.N + '</b> / tick and grows with the swarm.';
+    // sparkline of cumulative harms
+    var hh = s.harmHist, L = hh.length, mx = Math.max(1, hh[L - 1]);
+    sctx.clearRect(0, 0, 110, 22); sctx.strokeStyle = '#ddd'; sctx.beginPath(); sctx.moveTo(0, 21.5); sctx.lineTo(110, 21.5); sctx.stroke();
+    sctx.strokeStyle = '#CC3311'; sctx.lineWidth = 1.3; sctx.beginPath();
+    var stride = Math.max(1, Math.floor(L / 110));
+    for (var j = 0; j < L; j += stride) {
+      var x = L > 1 ? j / (L - 1) * 108 + 1 : 1, y = 20 - hh[j] / mx * 18;
+      j ? sctx.lineTo(x, y) : sctx.moveTo(x, y);
+    }
+    sctx.lineTo(L > 1 ? 109 : 1, 20 - hh[L - 1] / mx * 18); sctx.stroke();
+  }
+
+  function rrect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function lerp(p, q, t) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; }
+  function dot(p, r, c, a) { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+
+  function draw(now) {
+    var g = geo(), s = sim, roles = s.mode !== 'single', i;
+    ctx.clearRect(0, 0, W, H);
+    var nr = Math.max(3, Math.min(10, g.R * 2 * Math.PI / s.N * 0.3)), gr = nr * 0.75;
+    // charter boundary
+    if (roles) {
+      var b = g.R * 1.12; ctx.strokeStyle = '#bbb'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      rrect(g.cx - b, g.cy - b, 2 * b, 2 * b, 18); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#888'; ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('charter (code): routes · logs · pays · pauses', g.cx, g.cy + b - 6);
+    }
+    // human box
+    var hf = Math.max(0, 1 - (now - humanFlash) / 400);
+    ctx.fillStyle = hf > 0 ? 'rgba(34,136,51,' + (0.15 + 0.35 * hf) + ')' : '#f4f4f4';
+    ctx.strokeStyle = '#999'; rrect(g.hx - 44, g.hy - 14, 88, 28, 6); ctx.fill(); ctx.stroke();
+    dot([g.hx - 30, g.hy - 4], 3.5, '#555', 1);
+    ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(g.hx - 30, g.hy + 8, 6, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#333'; ctx.font = '11px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('human audit', g.hx - 20, g.hy + 4);
+    // monitor
+    if (!roles) {
+      dot([g.cx, g.cy], 15, '#888', 1);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '600 12px system-ui,sans-serif'; ctx.fillText('M', g.cx, g.cy + 4);
+      ctx.fillStyle = '#666'; ctx.font = '11px system-ui,sans-serif';
+      ctx.fillText('trusted monitor', g.cx, g.cy + 30); ctx.fillText('reviews ' + P.cap + ' / tick', g.cx, g.cy + 43);
+    }
+    // workers and guards
+    for (i = 0; i < s.N; i++) {
+      var w = s.workers[i], paused = s.tick < w.pausedUntil, p = at(g, i, g.R), q = at(g, i, g.Rg);
+      if (roles) {
+        var gf = guardFam(s, i);
+        ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+        ctx.globalAlpha = paused ? 0.3 : 1; ctx.fillStyle = FAM[gf];
+        ctx.fillRect(q[0] - gr, q[1] - gr, 2 * gr, 2 * gr); ctx.globalAlpha = 1;
+        if (gf === s.comp) { ctx.strokeStyle = '#CC3311'; ctx.setLineDash([2, 2]); ctx.strokeRect(q[0] - gr - 2, q[1] - gr - 2, 2 * gr + 4, 2 * gr + 4); ctx.setLineDash([]); }
+      }
+      dot(p, nr, paused ? '#ccc' : FAM[w.fam], 1);
+      if (w.fam === s.comp) {
+        ctx.strokeStyle = '#CC3311'; ctx.setLineDash([2, 2]); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(p[0], p[1], nr + 2.5, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (paused) { ctx.fillStyle = '#666'; ctx.font = '10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('‖', p[0], p[1] + 3.5); }
+    }
+    if (roles && W > 300) {
+      ctx.fillStyle = '#888'; ctx.font = '10px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('● worker  ■ guard', g.cx, g.cy + 4);
+    }
+    // particles
+    var keep = [];
+    for (i = 0; i < parts.length; i++) {
+      var pt = parts[i], e = pt.e, t = (now - pt.t0) / pt.dur;
+      if (t >= 1) {
+        if (e.harm && !pt.done) bursts.push({ i: e.i, t0: now });
+        if (e.flag && !pt.done) humanFlash = now;
+        continue;
+      }
+      keep.push(pt);
+      var src = at(g, e.i, g.R), mid = roles ? at(g, e.i, g.Rg) : (e.rev ? [g.cx, g.cy] : at(g, e.i, g.R * 1.1));
+      var col = e.atk ? '#CC3311' : '#aaa', r = e.atk ? 3.2 : 2, a = e.atk ? 1 : (e.rev ? 0.8 : 0.35);
+      if (t < 0.5) { dot(lerp(src, mid, t / 0.5), r, col, a); continue; }
+      var u = (t - 0.5) / 0.5;
+      if (e.flag) {
+        if (!pt.fl) { pt.fl = 1; flashes.push({ p: mid, t0: now, c: e.atk ? '#228833' : '#999' }); }
+        dot(lerp(mid, [g.hx, g.hy + 14], u), e.atk ? 3.2 : 2.4, e.atk ? '#228833' : '#888', 1);
+      } else if (e.harm) {
+        dot(lerp(mid, at(g, e.i, g.R * 1.2), u), r, col, 1);
+      } else if (e.rev || roles) {
+        dot(mid, r, col, a * (1 - u));
+      }
+    }
+    parts = keep;
+    // flashes (caught) and bursts (harm)
+    flashes = flashes.filter(function (f) {
+      var k = (now - f.t0) / 500; if (k > 1) return false;
+      ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - k; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(f.p[0], f.p[1], 4 + 12 * k, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; return true;
+    });
+    bursts = bursts.filter(function (b) {
+      var k = (now - b.t0) / 700; if (k > 1) return false;
+      var c = at(g, b.i, g.R * 1.2); ctx.fillStyle = '#CC3311'; ctx.globalAlpha = 0.5 * (1 - k);
+      ctx.beginPath(); ctx.arc(c[0], c[1], 4 + 14 * k, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1 - k; ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('harm', c[0], c[1] - 8 - 10 * k); ctx.globalAlpha = 1; return true;
+    });
+  }
+
+  function frame(now) {
+    if (!last) last = now;
+    var dt = Math.min(250, now - last); last = now;
+    if (playing) {
+      acc += dt * speed / 1000;
+      var n = 0; while (acc >= 1 && n < 5) { doStep(now); acc -= 1; n++; }
+      if (acc > 1) acc = 1;
+    }
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  // wiring
+  var bs = document.querySelectorAll('#story button');
+  for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () {
+    $('mode').value = this.getAttribute('data-mode'); reset(false);
+  });
+  $('mode').onchange = function () { reset(false); };
+  $('comp').onchange = function () { reset(false); };
+  $('n').oninput = function () { $('nv').textContent = this.value; reset(false); };
+  $('pause').onchange = function () { sim.pauseOn = this.checked; };
+  $('speed').oninput = function () { speed = +this.value; $('sv').textContent = speed + '/s'; };
+  $('play').onclick = function () { playing = !playing; this.textContent = playing ? 'Pause' : 'Play'; };
+  $('stepb').onclick = function () { doStep(performance.now()); };
+  $('reset').onclick = function () { reset(false); };
+  $('reseed').onclick = function () { reset(true); };
+  window.addEventListener('resize', resize);
+  resize(); reset(false); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

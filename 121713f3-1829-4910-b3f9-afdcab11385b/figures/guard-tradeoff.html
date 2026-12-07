@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guard trade-off</title>
+<style>
+  :root { --harm:#1f77b4; --held:#555; --cost:#d95f02; --ref:#8c2d04; --ink:#222; --muted:#666; --line:#e6e6e6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+         color: var(--ink); font-size: 13px; padding: 8px 10px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: #333; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .legend svg { overflow: visible; }
+  .note { font-size: 11px; color: #888; font-style: italic; }
+  #chart { display: block; width: 100%; }
+  #chart text { font-family: inherit; }
+  .readout { text-align: center; font-size: 13.5px; margin: 2px 0 8px; min-height: 1.3em; }
+  .readout b { color: var(--cost); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
+  .presets button { font: inherit; font-size: 12.5px; padding: 4px 10px; border: 1px solid #bbb; border-radius: 4px;
+                    background: #fafafa; color: #333; cursor: pointer; }
+  .presets button:hover { background: #f0f0f0; }
+  .presets button.on { border-color: var(--harm); color: var(--harm); background: #f2f7fc; }
+  .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
+  .ctl { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 1px; }
+  .ctl label { font-size: 12.5px; color: #333; }
+  .ctl label .sym { display: inline-block; min-width: 1.3em; font-style: italic; font-weight: 600; color: var(--ink); }
+  .ctl output { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink); min-width: 3.2em; text-align: right; }
+  .ctl input[type=range] { grid-column: 1 / span 2; width: 100%; margin: 0; accent-color: #555; height: 16px; }
+  @media (max-width: 520px) {
+    body { padding: 6px 4px; }
+    .sliders { grid-template-columns: 1fr; gap: 3px; }
+    .legend { font-size: 11.5px; gap: 3px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="legend" aria-hidden="true">
+    <span><svg width="18" height="8"><line x1="0" y1="4" x2="18" y2="4" stroke="#1f77b4" stroke-width="2.2"/></svg>harm bound H(k)</span>
+    <span><svg width="18" height="8"><line x1="0" y1="4" x2="18" y2="4" stroke="#555" stroke-width="2.2"/></svg>legitimate actions held U(k)</span>
+    <span><svg width="18" height="8"><line x1="0" y1="4" x2="18" y2="4" stroke="#d95f02" stroke-width="2.6"/></svg>total cost H + λU</span>
+    <span><svg width="18" height="8"><line x1="0" y1="4" x2="18" y2="4" stroke="#8c2d04" stroke-width="1.8" stroke-dasharray="4 3"/></svg>harm bound, copies of one model (ρ = 1)</span>
+  </div>
+  <div class="note">Illustrative numbers, not measurements.</div>
+</div>
+
+<svg id="chart" role="img" aria-label="Harm bound, legitimate actions held and total cost against number of guards k"></svg>
+<div class="readout" id="readout" aria-live="polite"></div>
+
+<div class="presets">
+  <button type="button" id="pDiv">Different models (ρ = 0)</button>
+  <button type="button" id="pCopy">Copies of one model (ρ = 1)</button>
+</div>
+
+<div class="sliders" id="sliders"></div>
+
+<script>
+// MODEL-BEGIN
+function compute(p) {
+  // p: { eta, q, m, f, rho, lam }
+  var rows = [];
+  var refH = Math.min(1, p.m * (p.eta + 1 - p.q)); // rho = 1: guards behave as one model
+  for (var k = 1; k <= 6; k++) {
+    var allMiss = p.rho * p.eta + (1 - p.rho) * Math.pow(p.eta, k);
+    var H = Math.min(1, p.m * (allMiss + 1 - p.q));
+    var U = 1 - Math.pow(1 - p.f, k);
+    rows.push({ k: k, H: H, U: U, C: H + p.lam * U, ref: refH });
+  }
+  var best = rows[0];
+  for (var i = 1; i < rows.length; i++) if (rows[i].C < best.C - 1e-12) best = rows[i];
+  return { rows: rows, best: best };
+}
+// MODEL-END
+
+var DEFS = [
+  { id: 'eta', sym: 'η', label: 'miss rate of one guard',            min: 0.01, max: 0.30, step: 0.005, val: 0.05, fmt: pct },
+  { id: 'q',   sym: 'q', label: 'human audit is correct',            min: 0.90, max: 1.00, step: 0.001, val: 0.99, fmt: pct },
+  { id: 'm',   sym: 'm', label: 'attempts in progress before a halt', min: 1,    max: 20,   step: 1,     val: 1,    fmt: function (v) { return String(v); } },
+  { id: 'f',   sym: 'f', label: 'false-flag rate per guard',         min: 0,    max: 0.10, step: 0.001, val: 0.02, fmt: pct },
+  { id: 'rho', sym: 'ρ', label: 'correlation of guard misses',       min: 0,    max: 1,    step: 0.01,  val: 0,    fmt: function (v) { return v.toFixed(2); } },
+  { id: 'lam', sym: 'λ', label: 'weight on held legitimate actions', min: 0,    max: 2,    step: 0.05,  val: 0.5,  fmt: function (v) { return v.toFixed(2); } }
+];
+function pct(v) { var x = v * 100; return (Math.abs(x - Math.round(x)) < 1e-9 ? x.toFixed(0) : x.toFixed(1)) + '%'; }
+function pctAxis(v, step) {
+  var s = step * 100, d = 0;
+  while (d < 3 && Math.abs(s * Math.pow(10, d) - Math.round(s * Math.pow(10, d))) > 1e-6) d++;
+  return (v * 100).toFixed(d) + '%';
+}
+
+var P = {}, inputs = {}, outs = {};
+var box = document.getElementById('sliders');
+DEFS.forEach(function (d) {
+  P[d.id] = d.val;
+  var w = document.createElement('div'); w.className = 'ctl';
+  w.innerHTML = '<label for="s-' + d.id + '"><span class="sym">' + d.sym + '</span> ' + d.label + '</label>' +
+    '<output id="o-' + d.id + '"></output>' +
+    '<input type="range" id="s-' + d.id + '" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" value="' + d.val + '">';
+  box.appendChild(w);
+  inputs[d.id] = w.querySelector('input'); outs[d.id] = w.querySelector('output');
+  inputs[d.id].addEventListener('input', function () { P[d.id] = parseFloat(this.value); update(); });
+});
+function setRho(v) { P.rho = v; inputs.rho.value = v; update(); }
+document.getElementById('pDiv').onclick = function () { setRho(0); };
+document.getElementById('pCopy').onclick = function () { setRho(1); };
+
+var NS = 'http://www.w3.org/2000/svg';
+var svg = document.getElementById('chart');
+function el(tag, attrs, parent, text) {
+  var e = document.createElementNS(NS, tag);
+  for (var a in attrs) e.setAttribute(a, attrs[a]);
+  if (text != null) e.textContent = text;
+  (parent || svg).appendChild(e); return e;
+}
+function niceStep(range, n) {
+  var raw = range / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+  return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+}
+
+function draw(res) {
+  var W = Math.max(300, svg.clientWidth || 700);
+  var Hh = W < 520 ? 230 : 290;
+  svg.setAttribute('width', W); svg.setAttribute('height', Hh);
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + Hh);
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  var mg = { l: W < 520 ? 50 : 60, r: 14, t: 10, b: 42 };
+  var iw = W - mg.l - mg.r, ih = Hh - mg.t - mg.b;
+  var rows = res.rows, vmax = 0;
+  rows.forEach(function (r) { vmax = Math.max(vmax, r.H, r.U, r.C, r.ref); });
+  vmax = Math.max(vmax, 0.01);
+  var step = niceStep(vmax, 5), ymax = Math.ceil(vmax * 1.04 / step) * step;
+  var x = function (k) { return mg.l + (k - 1) / 5 * iw * 0.92 + iw * 0.04; };
+  var y = function (v) { return mg.t + ih - v / ymax * ih; };
+
+  // optimal band
+  var bw = iw * 0.92 / 5 * 0.55, kb = res.best.k;
+  el('rect', { x: x(kb) - bw / 2, y: mg.t, width: bw, height: ih, fill: '#d95f02', 'fill-opacity': 0.08 });
+  el('text', { x: x(kb), y: mg.t + 12, 'text-anchor': 'middle', 'font-size': 11.5, fill: '#b34f02' }, null, 'best');
+
+  // grid + y axis
+  for (var v = 0; v <= ymax + 1e-12; v += step) {
+    el('line', { x1: mg.l, x2: mg.l + iw, y1: y(v), y2: y(v), stroke: v === 0 ? '#999' : '#eee', 'stroke-width': 1 });
+    el('text', { x: mg.l - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 12, fill: '#555' }, null, pctAxis(v, step));
+  }
+  el('line', { x1: mg.l, x2: mg.l, y1: mg.t, y2: mg.t + ih, stroke: '#999' });
+  rows.forEach(function (r) {
+    el('line', { x1: x(r.k), x2: x(r.k), y1: mg.t + ih, y2: mg.t + ih + 4, stroke: '#999' });
+    el('text', { x: x(r.k), y: mg.t + ih + 17, 'text-anchor': 'middle', 'font-size': 12.5, fill: '#333',
+                 'font-weight': r.k === kb ? 700 : 400 }, null, String(r.k));
+  });
+  el('text', { x: mg.l + iw / 2, y: Hh - 6, 'text-anchor': 'middle', 'font-size': 13, fill: '#333' }, null, 'number of guards k');
+  el('text', { transform: 'translate(13,' + (mg.t + ih / 2) + ') rotate(-90)', 'text-anchor': 'middle', 'font-size': 13, fill: '#333' }, null, 'probability');
+
+  // rho = 1 reference
+  el('line', { x1: x(1), x2: x(6), y1: y(rows[0].ref), y2: y(rows[0].ref), stroke: '#8c2d04', 'stroke-width': 1.6, 'stroke-dasharray': '5 4' });
+
+  function series(key, color, sw) {
+    el('polyline', { points: rows.map(function (r) { return x(r.k) + ',' + y(r[key]); }).join(' '),
+                     fill: 'none', stroke: color, 'stroke-width': sw, 'stroke-linejoin': 'round' });
+    rows.forEach(function (r) {
+      var c = el('circle', { cx: x(r.k), cy: y(r[key]), r: 3.2, fill: '#fff', stroke: color, 'stroke-width': 1.6 });
+      el('title', {}, c, 'k = ' + r.k + ': ' + (r[key] * 100).toFixed(2) + '%');
+    });
+  }
+  series('U', '#555', 2);
+  series('H', '#1f77b4', 2);
+  series('C', '#d95f02', 2.6);
+  var bc = el('circle', { cx: x(kb), cy: y(res.best.C), r: 6.5, fill: '#d95f02', stroke: '#fff', 'stroke-width': 1.5 });
+  el('title', {}, bc, 'best k = ' + kb);
+}
+
+function update() {
+  DEFS.forEach(function (d) { outs[d.id].textContent = d.fmt(P[d.id]); });
+  document.getElementById('pDiv').classList.toggle('on', P.rho === 0);
+  document.getElementById('pCopy').classList.toggle('on', P.rho === 1);
+  var res = compute(P), b = res.best;
+  draw(res);
+  var hp = b.H * 100;
+  document.getElementById('readout').innerHTML =
+    'Best: <b>k = ' + b.k + ' guard' + (b.k === 1 ? '' : 's') + '</b> · harm bound ' +
+    (hp >= 10 ? hp.toFixed(1) : hp.toFixed(2)) + '% · ' + (b.U * 100).toFixed(1) + '% of legitimate actions held';
+}
+window.addEventListener('resize', update);
+update();
+</script>
+</body>
+</html>

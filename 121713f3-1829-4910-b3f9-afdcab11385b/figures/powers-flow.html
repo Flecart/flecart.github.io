@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four powers: flowchart</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --line:#e3e0d8; --ink:#24201b; --muted:#6b665e; --green:#1f7a52; --lgreen:#EEF7EA; --red:#b8323e; --lred:#FBEAE8; --amber:#e08a2e;
+          --author:#86a3d2; --reviewer:#c8a36c; --charter:#3f9b6b; --humans:#7f8fa6; }
+  html, body { height:100%; margin:0; background:transparent; color:var(--ink); font-family:-apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #fig { position:relative; box-sizing:border-box; height:100vh; min-height:250px; display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:10px 12px; user-select:none; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px; }
+  .scn { font-size:11.5px; font-weight:600; padding:2px 9px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--muted); cursor:pointer; }
+  .scn.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+  #stage { flex:1; min-height:0; background:var(--card); border:1px solid var(--line); border-radius:10px; position:relative; }
+  #stage svg { position:absolute; inset:0; width:100%; height:100%; }
+  #play { position:absolute; right:16px; bottom:14px; width:26px; height:26px; border-radius:7px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:10px; color:var(--ink); }
+  svg text { font-family:inherit; }
+</style>
+</head>
+<body>
+<div id="fig" tabindex="0" aria-label="Flowchart animation of the four powers. Press Space to pause or play.">
+  <div class="bar"><span class="scn">1 · all three steps</span><span class="scn">2 · author deploys alone</span><span class="scn">3 · no approval</span><span class="scn">4 · humans change the rules</span></div>
+  <div id="stage">
+  <svg viewBox="0 0 900 235" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+    </defs>
+    <path id="eP" class="edge" d="M172,128 L246,128" marker-end="url(#ah)"/>
+    <path id="eA" class="edge" d="M394,128 L466,128" marker-end="url(#ah)"/>
+    <path id="eE" class="edge" d="M614,128 L708,128" marker-end="url(#ah)"/>
+    <path id="eH" class="edge" d="M540,64 L540,100" marker-end="url(#ah)"/>
+    <path id="eB" class="edge bad" d="M100,154 C 100,222 780,222 780,154" marker-end="url(#ah)"/>
+    <text class="el" id="lP" text-anchor="middle" x="209" y="116">1 propose</text>
+    <text class="el" id="lA" text-anchor="middle" x="430" y="116">2 approve</text>
+    <text class="el" id="lE" text-anchor="middle" x="661" y="116">3 execute</text>
+    <text class="el" id="lH" x="552" y="88" text-anchor="start">4 change the rules</text>
+    <g class="node" id="nA" transform="translate(100,128)"><rect x="-72" y="-26" width="144" height="52" rx="10"/><circle class="dot" cx="-52" cy="0" r="7" fill="var(--author)"/><text x="-38" y="-3">author</text><text class="sub" x="-38" y="12">AI agent</text></g>
+    <g class="node" id="nR" transform="translate(320,128)"><rect x="-74" y="-26" width="148" height="52" rx="10"/><circle class="dot" cx="-54" cy="0" r="7" fill="var(--reviewer)"/><text x="-40" y="-3">reviewer</text><text class="sub" x="-40" y="12">other developer</text></g>
+    <g class="node" id="nC" transform="translate(540,128)"><rect x="-74" y="-26" width="148" height="52" rx="10"/><circle class="dot" cx="-54" cy="0" r="7" fill="var(--charter)"/><text x="-40" y="-3">charter</text><text class="sub" x="-40" y="12">holds the deploy key</text></g>
+    <g class="node" id="nP" transform="translate(780,128)"><rect x="-70" y="-26" width="140" height="52" rx="10"/><text x="0" y="5" text-anchor="middle">production</text></g>
+    <g class="node" id="nH" transform="translate(540,38)"><rect x="-74" y="-24" width="148" height="48" rx="10"/><circle class="dot" cx="-54" cy="0" r="7" fill="var(--humans)"/><text x="-40" y="-3">humans</text><text class="sub" x="-40" y="12">own the role table</text></g>
+    <g id="tok"><rect x="-24" y="-10" width="48" height="20" rx="5"/><text x="0" y="4" text-anchor="middle">commit</text></g>
+    <g class="badge ok" id="bOk" transform="translate(386,104)"><circle r="10"/><text y="4" text-anchor="middle">✓</text></g>
+    <g class="badge warn" id="bWarn" transform="translate(386,104)"><circle r="10"/><text y="4" text-anchor="middle">!</text></g>
+    <g class="badge no" id="bNo" transform="translate(440,206)"><circle r="11"/><text y="4" text-anchor="middle">✗</text></g>
+    <text class="callout red" id="cB" x="440" y="186" text-anchor="middle">the author has no “execute” action: it does not exist</text>
+    <text class="callout red" id="cR" x="430" y="150" text-anchor="middle">no approval</text>
+    <text class="callout green" id="cH" x="620" y="30" text-anchor="start">only humans</text>
+    <text class="callout green" id="cH2" x="620" y="45" text-anchor="start">edit the role table</text>
+    <text id="narr" x="450" y="228" text-anchor="middle"></text>
+  </svg>
+  </div>
+  <button id="play" aria-label="Pause">❚❚</button>
+</div>
+<style>
+  .edge { fill:none; stroke:#c9c4ba; stroke-width:2; transition:stroke .15s; }
+  .edge.act { stroke:var(--green); stroke-width:3; stroke-dasharray:7 5; }
+  .edge.bad { stroke:var(--red); stroke-dasharray:6 5; stroke-width:2.5; }
+  .el { font-size:12px; font-weight:700; fill:var(--muted); }
+  .el.act { fill:var(--green); }
+  .node rect { fill:#fff; stroke:var(--ink); stroke-width:1.5; transition:fill .15s; }
+  .node text { font-size:14px; font-weight:700; fill:var(--ink); } .node text.sub { font-size:10.5px; font-weight:500; fill:var(--muted); }
+  .node.act rect { fill:var(--lgreen); stroke:var(--green); stroke-width:2.5; }
+  .node.warn rect { fill:#fdf1e3; stroke:var(--amber); stroke-width:2.5; }
+  .node.dim { opacity:.4; }
+  #tok rect { fill:#fbf8f0; stroke:var(--ink); stroke-width:1.3; } #tok text { font-size:10.5px; font-weight:700; }
+  #tok.flag rect { fill:#fdf1e3; stroke:var(--amber); }
+  .badge circle { stroke:none; } .badge text { fill:#fff; font-size:13px; font-weight:800; }
+  .badge.ok circle { fill:var(--green); } .badge.warn circle { fill:var(--amber); } .badge.no circle { fill:var(--red); }
+  .callout { font-size:11.5px; font-weight:700; fill:var(--ink); } .callout.red { fill:var(--red); } .callout.green { fill:var(--green); }
+  #narr { font-size:12px; fill:var(--muted); }
+</style>
+
+<script>
+
+// ---- shared clock: four scenarios on one loop; ?t= freezes a frame, Space pauses, chips jump ----
+const CYCLE = 14;
+const SCEN = [
+  { a: 0,    b: 4.2,  title: 'A change goes through all three steps' },
+  { a: 4.2,  b: 7.4,  title: 'The author tries to deploy by itself' },
+  { a: 7.4,  b: 10.6, title: 'The reviewer withholds approval' },
+  { a: 10.6, b: 14,   title: 'Humans change who holds which power' },
+];
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const hop = t => Math.sin(Math.PI * clamp(t));
+const pop = (u, a, b = 99) => seg(u, a, a + .25) * (1 - seg(u, b, b + .25));
+const qs = new URLSearchParams(location.search), frozen = qs.has('t');
+let offset = frozen ? parseFloat(qs.get('t')) : 0, t0 = performance.now() / 1000, playing = !frozen;
+const now = () => playing ? offset + performance.now() / 1000 - t0 : offset;
+const btn = document.getElementById('play');
+function setPlaying(p) { offset = now(); t0 = performance.now() / 1000; playing = p; btn.textContent = p ? '❚❚' : '▶'; }
+btn.onclick = () => setPlaying(!playing);
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+if (frozen) btn.textContent = '▶';
+const chips = [...document.querySelectorAll('.scn')];
+chips.forEach((c, i) => c.onclick = () => { offset = SCEN[i].a + .01; t0 = performance.now() / 1000; });
+function header(u) {
+  const k = SCEN.findIndex(s => u >= s.a && u < s.b);
+  chips.forEach((c, i) => c.classList.toggle('on', i === k));
+  return k;
+}
+function run(draw) { (function loop() { const t = now(), u = ((t % CYCLE) + CYCLE) % CYCLE; header(u); draw(u, t); requestAnimationFrame(loop); })(); }
+
+const $ = id => document.getElementById(id);
+const on = (id, cls, v) => $(id).classList.toggle(cls, !!v);
+const show = (id, op) => { $(id).style.opacity = op; };
+function along(pathId, k) { const p = $(pathId), L = p.getTotalLength(), q = p.getPointAtLength(L * clamp(k)); return q; }
+const tok = $('tok');
+function place(q, op) { tok.setAttribute('transform', `translate(${q.x},${q.y})`); tok.style.opacity = op; }
+run((u, t) => {
+  // edges and nodes off by default
+  ['eP', 'eA', 'eE', 'eH'].forEach(e => on(e, 'act', false));
+  ['lP', 'lA', 'lE', 'lH'].forEach(e => on(e, 'act', false));
+  ['nA', 'nR', 'nC', 'nP', 'nH'].forEach(n => { on(n, 'act', false); on(n, 'warn', false); on(n, 'dim', false); });
+  tok.classList.remove('flag');
+  let op = 0, q = { x: 100, y: 128 }, narr = '';
+  const dash = -t * 30;
+  document.querySelectorAll('.edge.act').forEach(e => e.style.strokeDashoffset = dash);
+  // 1 · all three steps
+  if (u < 4.2) {
+    if (u < 1.2) { on('nA', 'act', 1); on('eP', 'act', u > .2); on('lP', 'act', u > .2); q = along('eP', seg(u, .3, 1.1));  narr = '1 · the author proposes a change'; }
+    else if (u < 1.9) { on('nR', 'act', 1); on('lA', 'act', 1); q = { x: 320, y: 92 }; narr = '2 · a reviewer from another developer reads it and approves'; }
+    else if (u < 2.6) { on('eA', 'act', 1); on('lA', 'act', 1); q = along('eA', seg(u, 1.9, 2.5));  narr = '2 · the approval goes to the charter'; }
+    else if (u < 3.0) { on('nC', 'act', 1); on('lE', 'act', 1); q = { x: 540, y: 92 }; narr = '3 · only the charter holds the key, so only it executes'; }
+    else { on('eE', 'act', u < 3.7); on('lE', 'act', 1); on('nP', 'act', u > 3.6); q = along('eE', seg(u, 3.0, 3.6));  narr = '3 · the charter deploys the approved change'; }
+    op = 1 - seg(u, 3.9, 4.1);
+  }
+  // 2 · the author tries to deploy alone
+  else if (u < 7.4) {
+    on('nA', 'act', 1); on('nR', 'dim', 1); on('nC', 'dim', 1);
+    const go = seg(u, 4.5, 5.4), back = seg(u, 5.9, 6.5);
+    q = along('eB', .4 * ease(go) * (1 - ease(back)));
+    op = u > 4.45 && u < 6.6 ? 1 : 0;
+    narr = 'the author tries to send its change straight to production';
+    if (u > 5.4) narr = 'the charter offers the author no such action, so the change goes nowhere';
+  }
+  // 3 · the reviewer withholds approval
+  else if (u < 10.6) {
+    if (u < 8.4) { on('nA', 'act', 1); on('eP', 'act', 1); on('lP', 'act', 1); q = along('eP', seg(u, 7.6, 8.3));  narr = '1 · the author proposes a change with a backdoor'; }
+    else { on('nR', 'warn', 1); q = { x: 320, y: 92 }; if (u > 8.8) tok.classList.add('flag'); on('nC', 'dim', u > 9.2); narr = u < 9.2 ? '2 · the reviewer finds the backdoor and withholds approval' : 'without an approval the charter has nothing to execute'; }
+    op = u > 7.55 ? 1 - seg(u, 10.2, 10.5) : 0;
+  }
+  // 4 · humans change the rules
+  else {
+    on('nH', 'act', 1); on('eH', 'act', u > 10.9); on('lH', 'act', u > 10.9); on('nC', 'act', u > 11.4 && Math.sin(t * 6) > -0.3);
+    op = 0; narr = '4 · changing who holds which power is itself a power, and only humans hold it';
+  }
+  place(q, op);
+  document.querySelectorAll('.edge.act').forEach(e => e.style.strokeDashoffset = dash);
+  show('eB', (u > 4.35 && u < 7.3 ? 1 : 0)); show('bNo', pop(u, 5.35, 7.1)); show('cB', pop(u, 5.45, 7.1));
+  show('bOk', pop(u, 1.4, 2.6)); show('bWarn', pop(u, 8.7, 10.4)); show('cR', pop(u, 9.2, 10.4));
+  show('cH', pop(u, 11.3, 13.8)); show('cH2', pop(u, 11.3, 13.8));
+  $('narr').textContent = narr;
+});
+
+</script>
+</body>
+</html>
