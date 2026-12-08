@@ -11,6 +11,29 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="icon" href="/favicon-192x192.png">
 <style>
+/* the post's own _styles, then this preview's theme-aware overrides */
+.fig-caption { font-size: 0.85em; color: #555; margin-top: 0.3em; }
+.sidebar-table td, .sidebar-table th { font-size: 0.85em; vertical-align: top; padding: 4px 8px; }
+.thesis-box { margin: 1.2em 0; padding: 0.55em 0.85em; border: 1px solid #A7B4C6; border-radius: 9px; background: #EEF2F7; color: #1F2937; }
+.thesis-label { display: block; margin-bottom: 0.3em; font-weight: 700; color: #1F2937; }
+.tldr { margin: 1.2em 0 1.8em; padding: 15px 20px 16px; border: 1px solid #D8DEE6; border-left: 3.5px solid #2B2F36; background: #F7F8FA; }
+.tldr-title { margin: 0 0 6px; font-size: 19px; font-weight: 700; line-height: 1.25; color: #1F2937; }
+.tldr .tldr-lead { margin: 0 0 10px; font-size: 15px; font-weight: 400 !important; line-height: 1.54; }
+.tldr-list { list-style: none; margin: 0; padding: 0; }
+.tldr-list li { margin: 0; padding: 8px 0 0; border-top: 1px solid #E3E7EC; font-size: 14.8px; line-height: 1.54; }
+.tldr-list li:first-child { padding-top: 0; border-top: 0; }
+.tldr-list li + li { margin-top: 8px; }
+.tldr-tag { margin-right: 7px; font-weight: 700; font-size: 13.5px; text-decoration: none; border-bottom: 0 !important; }
+.tldr-tag:hover { text-decoration: underline; }
+.tldr .tldr-tag.t1 { color: #1e5ea8 !important; } .tldr .tldr-tag.t2 { color: #b82940 !important; } .tldr .tldr-tag.t3 { color: #157a6e !important; } .tldr .tldr-tag.t4 { color: #6b7280 !important; }
+html[data-theme="dark"] .tldr, .dark .tldr { background: #23262b; border-color: #3a3f47; border-left-color: #c9d1d9; color: #d7dbe0; }
+html[data-theme="dark"] .tldr-title, .dark .tldr-title { color: #eef1f4; }
+html[data-theme="dark"] .tldr-list li, .dark .tldr-list li { border-top-color: #383d45; }
+html[data-theme="dark"] .tldr .tldr-tag.t1, .dark .tldr .tldr-tag.t1 { color: #7fb0f0 !important; } html[data-theme="dark"] .tldr .tldr-tag.t2, .dark .tldr .tldr-tag.t2 { color: #f08a9c !important; } html[data-theme="dark"] .tldr .tldr-tag.t3, .dark .tldr .tldr-tag.t3 { color: #4fc7b5 !important; } html[data-theme="dark"] .tldr .tldr-tag.t4, .dark .tldr .tldr-tag.t4 { color: #a0a7b2 !important; }
+html[data-theme="dark"] .thesis-box, .dark .thesis-box { background: #232a33; border-color: #45526a; color: #dde3ea; }
+html[data-theme="dark"] .thesis-label, .dark .thesis-label { color: #eef1f4; }
+html[data-theme="dark"] .fig-caption, .dark .fig-caption { color: #a7adb5; }
+
 .post-content .l-page { width: min(984px, calc(100vw - 2 * var(--gap))); position: relative; left: 50%; transform: translateX(-50%); margin: 1.5em 0; }
 .post-content .l-page iframe { display: block; border: 0; background: #fff; border-radius: var(--radius, 8px); }
 .post-content .fig-caption { font-size: 0.85em; color: var(--secondary); margin-top: 0.4em; margin-bottom: 1.4em; text-align: left; }
@@ -24,6 +47,13 @@
 .post-content #references ~ p { font-size: 0.88em; margin-bottom: 0.6em; text-align: left; }
 .post-content .author-note { margin: 0.8em 0; padding: 0.5em 0.8em; border-radius: 6px; background: #fff3c4; color: #5c4400; font-size: 0.88em; }
 .post-content .author-note::before { content: "Author note: "; font-weight: 700; }
+.post-content .tldr { text-align: left; }
+.post-content .tldr a.tldr-tag { box-shadow: none; }
+.post-content .tldr-list { padding: 0; margin: 0; }
+@media (max-width: 600px) {
+  .post-content table.sidebar-table { display: block; overflow-x: auto; }
+  .post-content .tldr { padding: 12px 14px; }
+}
 .preview-banner { margin-bottom: 14px; font-size: 13px; color: var(--secondary); }
 .dark .post-content .l-page iframe { box-shadow: 0 0 0 1px var(--border); }
 </style>
@@ -42,7 +72,7 @@ else if (window.matchMedia('(prefers-color-scheme: dark)').matches) document.bod
 <div class="breadcrumbs"><span><a href="/">Home</a> » </span><span><a href="/posts/">Posts</a></span></div>
 <h1 class="post-title entry-hint-parent">A Path Towards Scalable AI Control</h1>
 <div class="post-description">Classical AI control relies on assumptions that break down for swarms of agents. Taking inspiration from human institutions, we argue for a network of mutually monitoring agents, a clear separation of powers, and principles for how rules should change safely. We conclude by discussing the path forward in this direction.</div>
-<div class="post-meta"><span title="2027-04-27">April 27, 2027</span> · <span>Reading Time: 31 minutes</span> · <span>By Anonymous</span></div>
+<div class="post-meta"><span title="2027-04-27">April 27, 2027</span> · <span>Reading Time: 32 minutes</span> · <span>By Anonymous</span></div>
 <div class="preview-banner">Draft shared for comments. Please do not circulate.</div>
 </header>
 <div class="toc"><details><summary accesskey="c" title="(Alt + C)"><span class="details">Table of Contents</span></summary><div class="inner"><ul><li><a href="#from-one-monitor-to-an-institution" aria-label="From one monitor to an institution">From one monitor to an institution</a></li><li><a href="#three-properties-for-scalable-ai-control" aria-label="Three properties for scalable AI Control">Three properties for scalable AI Control</a><ul><li><a href="#guards-guarding-each-other" aria-label="1. Guards guarding each other">1. Guards guarding each other</a></li><li><a href="#separation-of-powers" aria-label="2. Separation of powers">2. Separation of powers</a></li><li><a href="#rules-for-changing-the-rules" aria-label="3. Rules for changing the rules">3. Rules for changing the rules</a></li></ul></li><li><a href="#alternative-views" aria-label="Alternative views">Alternative views</a><ul><li><a href="#anti-human-collusion-between-intelligent-agents" aria-label="Anti-human collusion between intelligent agents">Anti-human collusion between intelligent agents</a></li><li><a href="#copies-cannot-check-each-other" aria-label="Copies cannot check each other">Copies cannot check each other</a></li></ul></li><li><a href="#conclusion" aria-label="Conclusion">Conclusion</a></li><li><a href="#references" aria-label="References">References</a></li></ul></div></details></div>
@@ -174,6 +204,35 @@ Current AI control techniques don't scale. The system for single-agent monitorin
 <p><em>Response:</em> While we agree on such a limit, we observe this phenomenon as a reason to invest in the direction of role-specialised models, or techniques to keep independence despite shared weights. Our arguments on incentives based on roles and separation still hold, because code enforces them whatever model fills a role. Human institutions face a milder version of the problem, since officials pursue their own interests, might share a similar cultural background, but eventually are not copies of each other with the same DNA. Our proposals therefore point towards organisations of separately trained models, or novel techniques to inject diversity across deployments of the same model.</p>
 <h2 id="conclusion">Conclusion<a class="anchor" aria-hidden="true" hidden href="#conclusion">#</a></h2>
 <p>Human institutions keep millions of people in check without the need for creating an all-knowing Big Brother <span class="cite">[<a href="#ref-orwell1949nineteen" title="Orwell 1949, Nineteen eighty-four">70</a>]</span>, and multi-agent AI control needs similar ideas to scale. We proposed three ideas from economics and political science to achieve this goal: networks of mutual-monitoring guards with the correct incentives, powers separated to achieve credible commitment to certain actions, and rules for changing the rules, so that the organisation can grow by always limiting the path to harm. We believe each solution is necessary and useful in bounding harm independently of the number of agents in the swarm. We hope such a post brings fresh perspectives onto this problem and fosters additional collaboration to work towards this goal of scalable AI control.</p>
+<script>
+// On phones the figures stack their panels into one column; grow each figure's frame to fit it.
+(function () {
+  var phone = window.matchMedia('(max-width: 700px)');
+  function fit(f) {
+    if (!f.dataset.h) f.dataset.h = f.getAttribute('height');
+    var d; try { d = f.contentDocument; } catch (e) { return; }
+    if (!phone.matches || !d || !d.body) { f.style.height = ''; return; }
+    var bottom = 0;
+    Array.prototype.forEach.call(d.body.children, function (el) { bottom = Math.max(bottom, el.getBoundingClientRect().bottom); });
+    if (bottom > 0) f.style.height = Math.ceil(bottom + 2) + 'px';
+  }
+  function watch(f) {
+    fit(f);
+    var d; try { d = f.contentDocument; } catch (e) { return; }
+    if (d && d.body && d.defaultView.ResizeObserver && !f.dataset.watched) {
+      f.dataset.watched = '1';
+      var ro = new d.defaultView.ResizeObserver(function () { fit(f); });
+      Array.prototype.forEach.call(d.body.children, function (el) { ro.observe(el); });
+    }
+  }
+  var frames = document.querySelectorAll('.l-page iframe');
+  Array.prototype.forEach.call(frames, function (f) {
+    f.addEventListener('load', function () { watch(f); });
+    if (f.contentDocument && f.contentDocument.readyState === 'complete') watch(f);
+  });
+  window.addEventListener('resize', function () { Array.prototype.forEach.call(frames, fit); });
+})();
+</script>
 
 <h2 id="references">References<a class="anchor" aria-hidden="true" hidden href="#references">#</a></h2>
 <p id="ref-greenblatt2023control">[1] Greenblatt et al. <a href="https://proceedings.mlr.press/v235/greenblatt24a.html">“AI Control: Improving Safety Despite Intentional Subversion”</a> Proceedings of the 41st international conference on machine learning (ICML) 2024</p>
