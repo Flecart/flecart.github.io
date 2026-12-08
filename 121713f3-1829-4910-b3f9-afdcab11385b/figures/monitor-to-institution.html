@@ -52,10 +52,10 @@
 </head>
 <body>
 <div id="fig" tabindex="0" aria-label="Animation in four scenes. Press Space to pause or play.">
-  <div class="cell today"><div class="ttl"><b>1. Control today<span class="st">today</span></b><span>a trusted monitor checks the agent, a human audits the few actions it flags, and the protocol is fixed before deployment</span></div><canvas></canvas><div class="labels"></div></div>
-  <div class="cell problem"><div class="ttl"><b>2. Thousands of agents<span class="st">problem</span></b><span>each of the three premises breaks</span></div><canvas></canvas><div class="labels"></div></div>
-  <div class="cell problem"><div class="ttl"><b>3. Monitors that monitor the monitors<span class="st">problem</span></b><span>each level checks the one below, a little worse, and the top still has to be trusted</span></div><canvas></canvas><div class="labels"></div></div>
-  <div class="cell solution"><div class="ttl"><b>4. An institution<span class="st">proposal</span></b><span>peers of similar strength check one another with no top, and the rules include rules for changing them</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell today"><div class="ttl"><b>1. Control today<span class="st">today</span></b><span>The classical AI control pipeline.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell problem"><div class="ttl"><b>2. Thousands of agents<span class="st">problem</span></b><span>AI monitor and humans both get overwhelmed.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell problem"><div class="ttl"><b>3. Monitors that monitor the monitors<span class="st">problem</span></b><span>Top-level monitors still need to be trusted.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell solution"><div class="ttl"><b>4. An institution<span class="st">proposal</span></b><span>A mutual oversight framework, with common-knowledge rules.</span></div><canvas></canvas><div class="labels"></div></div>
   <button id="play" aria-label="Pause">❚❚</button>
   <div id="fallback">This animation needs WebGL, which is not available in this browser.</div>
 </div>
@@ -294,7 +294,7 @@ function today(c) {
     update.f = { fk, insp };
   }
   update.overlays = (u, t, fade) => {
-    pills.forEach(([f, el]) => { if (f === sign) { c.put(el, V(0, 1.15, -1.75), fade, 0, -22); return; } const p = f.position.clone(); p.z += .5; c.put(el, p, fade); });
+    pills.forEach(([f, el]) => { if (f === sign) { c.put(el, V(0, 1.15, -1.75), fade, 0, -22); return; } const p = f.position.clone(); p.z += .5; c.put(el, p, fade, 0, f === M ? 26 : 0); });   // the monitor's tag sits one row lower, so it never meets its neighbours'
     const f = items.find(i => i.flag), fk = u - f.s;
     c.put(flagG, f.m.position.clone().add(V(0, .3, 0)), (fk > 1.05 && fk < 3.9 ? 1 : 0) * fade);
     c.put(bub, V(H.position.x, 1.95, H.position.z), c.pop(u, f.s + 1.6, f.s + 4.4) * fade, -20);
