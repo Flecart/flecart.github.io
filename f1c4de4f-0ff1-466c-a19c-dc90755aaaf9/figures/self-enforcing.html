@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A law off equilibrium and a self-enforcing law</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#ffffff; --line:#e3e0d8; --ink:#24201b; --muted:#6b665e;
+          --blue:#2b5d93; --green:#1f7a52; --red:#a8323e; }
+  html, body { height:100%; margin:0; background:transparent; color:var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #fig { position:relative; box-sizing:border-box; height:100vh; min-height:380px; display:grid;
+    grid-template-columns:1fr 1fr; grid-template-rows:1fr; gap:10px; padding:10px;
+    background:var(--bg); border:1px solid var(--line); border-radius:12px; user-select:none; }
+  .cell { position:relative; overflow:hidden; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .cell canvas { position:absolute; left:0; top:40px; width:100%; height:calc(100% - 40px); display:block; }
+  .ttl { position:absolute; left:12px; right:12px; top:7px; z-index:2; pointer-events:none; }
+  .ttl b { display:block; font-size:14px; line-height:1.2; }
+  .ttl span { display:block; font-size:12px; color:var(--muted); margin-top:1px; line-height:1.3; }
+  .bad .ttl b { color:var(--red); } .good .ttl b { color:var(--green); }
+  .labels { position:absolute; left:0; top:40px; right:0; bottom:0; pointer-events:none; }
+  .pill { position:absolute; transform:translate(-50%, 0); white-space:nowrap; font-size:11px; font-weight:600;
+    padding:1px 7px; border:1.5px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); }
+  .pill.up { transform:translate(-50%, -100%); }
+  .pill.no { color:var(--red); border-color:var(--red); background:#FBEAE8; }
+  .pill.yes { color:var(--green); border-color:var(--green); background:#EEF7EA; }
+  .pill.gain { color:#8a6412; border-color:#c99a2e; background:#fbf3dc; }
+  /* the two pans of each balance: follow the law (green) or deviate (red) */
+  .pill.pan { font-size:9.5px; padding:0 5px; border-width:1.2px; }
+  .pill.pan.f { color:var(--green); border-color:var(--green); background:#EEF7EA; }
+  .pill.pan.d { color:var(--red); border-color:var(--red); background:#FBEAE8; }
+  .glyph { position:absolute; transform:translate(-50%, -50%); width:22px; height:22px; line-height:22px; text-align:center;
+    border-radius:50%; font-size:14px; font-weight:800; background:#fff; border:1.5px solid var(--ink); }
+  .glyph.cross { color:#fff; background:var(--red); border-color:var(--red); }
+  #play { position:absolute; right:18px; bottom:16px; z-index:4; width:30px; height:30px; border-radius:8px;
+    border:1px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); font-size:11px; }
+  #fallback { display:none; position:absolute; inset:0; place-items:center; color:var(--muted); font-size:14px; }
+  @media (max-width: 600px) {
+    html, body { height:auto; }
+    #fig { height:auto; min-height:0; grid-template-columns:1fr; grid-template-rows:none; grid-auto-rows:380px; }
+  }
+</style>
+</head>
+<body>
+<div id="fig" tabindex="0" aria-label="Animation in two scenes. Press Space to pause or play.">
+  <div class="cell bad"><div class="ttl"><b>1. The law points off equilibrium</b><span>one profitable deviation unravels the rest</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell good"><div class="ttl"><b>2. The law points to a self-enforcing equilibrium</b><span>no one gains by deviating alone</span></div><canvas></canvas><div class="labels"></div></div>
+  <button id="play" aria-label="Pause">❚❚</button>
+  <div id="fallback">This animation needs WebGL, which is not available in this browser.</div>
+</div>
+
+<script type="module">
+import * as THREE from './lib/three.module.min.js';
+/* ---------------- helpers ---------------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const hop = t => Math.sin(Math.PI * clamp(t));
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const CYCLE = 14;                                    // seconds; both scenes loop together
+const END = [13.0, 13.7];                            // everything fades and resets here
+const INK = 0x24201b;
+
+const GRAIN = (() => {
+  const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1600; i++) { const g = 230 + r() * 20 | 0; x.fillStyle = `rgb(${g},${g},${g - 6})`; x.fillRect(r() * s, r() * s, 1 + r() * 1.6, 1 + r() * 1.6); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const BANDS = (() => { const t = new THREE.DataTexture(new Uint8Array([120,120,120,255, 196,196,196,255, 255,255,255,255]), 3, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const toon = hex => new THREE.MeshToonMaterial({ color: new THREE.Color(hex), map: GRAIN, gradientMap: BANDS });
+const inkHull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+const flat = hex => new THREE.MeshBasicMaterial({ color: hex });
+const GREY = new THREE.Color('#b9b5ae');
+
+function outlined(geo, mat, w = 0.035, shadow = true) {
+  geo.computeBoundingBox(); const c = new THREE.Vector3(); geo.boundingBox.getCenter(c); geo.translate(-c.x, -c.y, -c.z);
+  geo.computeBoundingSphere(); const r = geo.boundingSphere.radius;
+  const g = new THREE.Group(); g.position.copy(c);
+  const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; g.add(m);
+  const h = new THREE.Mesh(geo, inkHull); h.scale.setScalar(1 + w / r); g.add(h);
+  g.userData.mat = mat;
+  return g;
+}
+
+/* ---------------- characters: pawns with role hats ---------------- */
+const ROLE = {
+  officer:  { body: '#86a3d2', label: 'officer' },
+  chief:    { body: '#4f6a9a', label: 'chief' },
+  minister: { body: '#c8a36c', label: 'minister' },
+};
+function pawn(role) {
+  const R = ROLE[role];
+  const root = new THREE.Group();
+  const bob = new THREE.Group(); root.add(bob);
+  const prof = [[0,0],[.42,0],[.43,.07],[.33,.13],[.27,.45],[.19,.7],[.23,.76],[.0,.79]].map(p => new THREE.Vector2(p[0], p[1]));
+  const bodyMat = toon(R.body);
+  bob.add(outlined(new THREE.LatheGeometry(prof, 32), bodyMat, .03));
+  const head = new THREE.Group(); head.position.y = 1.05; bob.add(head);
+  head.add(outlined(new THREE.SphereGeometry(.3, 32, 20), toon('#f0dcc4'), .028));
+  const pupils = [];
+  [-1, 1].forEach(s => {
+    const e = new THREE.Group(); e.position.set(s * .11, .03, .285); e.rotation.y = s * .32; head.add(e);
+    e.add(new THREE.Mesh(new THREE.CircleGeometry(.085, 24), flat(0xfcfbf7)));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.085, .105, 28), flat(INK)); ring.position.z = .001; e.add(ring);
+    const p = new THREE.Mesh(new THREE.CircleGeometry(.042, 18), flat(INK)); p.position.z = .002; e.add(p); pupils.push(p);
+  });
+  const navy = toon('#2f4a78'), black = toon('#2d2926'), gold = toon('#e4b44a');
+  if (role === 'officer' || role === 'chief') {
+    const cap = outlined(new THREE.CylinderGeometry(.25, .27, .16, 28), role === 'chief' ? toon('#24385c') : navy, .025); cap.position.y = .29; head.add(cap);
+    const brim = outlined(new THREE.CylinderGeometry(.2, .2, .03, 24, 1, false, -Math.PI / 2, Math.PI), black, .015); brim.position.set(0, .23, .17); head.add(brim);
+    if (role === 'chief') { const band = new THREE.Mesh(new THREE.CylinderGeometry(.262, .262, .05, 28), gold); band.position.y = .26; head.add(band); }
+  } else {
+    const hat = outlined(new THREE.CylinderGeometry(.18, .19, .34, 28), black, .022); hat.position.y = .42; head.add(hat);
+    const brim = outlined(new THREE.CylinderGeometry(.29, .29, .03, 28), black, .015); brim.position.y = .26; head.add(brim);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(.192, .192, .06, 28), toon('#c2453f')); band.position.y = .31; head.add(band);
+  }
+  root.userData = { bob, head, pupils, role, bodyMat, base: new THREE.Color(R.body) };
+  return root;
+}
+const look = (f, x, y) => f.userData.pupils.forEach(p => p.position.set(x * .035, y * .03, .002));
+const bobble = (f, t, i) => { const b = f.userData.bob; b.position.y = .035 + .03 * (.5 + .5 * Math.sin(t * 4.2 + i * 1.7)); b.rotation.z = 0; b.rotation.x = 0; };
+
+/* ---------------- props ---------------- */
+function pedestal(h, r = .42) {
+  const g = outlined(new THREE.CylinderGeometry(r, r + .04, h, 32), toon('#d8cfbd'), .025, true);
+  g.children[0].receiveShadow = true; return g;
+}
+function sign(text, w = 1.3) {                 // a notice on two posts, readable by everyone
+  const g = new THREE.Group();
+  [-w / 2 + .12, w / 2 - .12].forEach(x => { const p = outlined(new THREE.CylinderGeometry(.03, .03, .8, 8), toon('#8a7558'), .012); p.position.set(x, .4, 0); g.add(p); });
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * .42 / w);
+  const x = cv.getContext('2d'), H = cv.height;
+  x.fillStyle = '#fffdf6'; x.fillRect(0, 0, 512, H);
+  x.strokeStyle = '#24201b'; x.lineWidth = 12; x.strokeRect(6, 6, 500, H - 12);
+  x.fillStyle = '#24201b'; let fs = 84; x.font = `800 ${fs}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  while (x.measureText(text).width > 450 && fs > 30) { fs -= 2; x.font = `800 ${fs}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`; }
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, H / 2 + 4);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const side = toon('#f4efe2'), face = new THREE.MeshBasicMaterial({ map: tex });
+  const geo = new THREE.BoxGeometry(w, .42, .05);
+  const board = new THREE.Group(); board.position.y = .88; board.rotation.x = -.2; g.add(board);
+  const m = new THREE.Mesh(geo, [side, side, side, side, face, side]); m.castShadow = true; board.add(m);
+  const h = new THREE.Mesh(geo, inkHull); h.scale.setScalar(1 + .022 / (w / 2)); board.add(h);
+  return g;
+}
+function car(color = '#d0503f') {              // a little car facing +x
+  const g = new THREE.Group();
+  const bodyMat = toon(color);
+  const body = outlined(new THREE.BoxGeometry(.62, .16, .32), bodyMat, .018); body.position.y = .17; g.add(body);
+  const cab = outlined(new THREE.BoxGeometry(.32, .14, .28), toon('#e9f1f5'), .015); cab.position.set(-.04, .32, 0); g.add(cab);
+  [[-.2, .16], [.2, .16], [-.2, -.16], [.2, -.16]].forEach(([x, z]) => {
+    const w = outlined(new THREE.CylinderGeometry(.085, .085, .06, 16), toon('#2d2926'), .01); w.rotation.x = Math.PI / 2; w.position.set(x, .09, z); g.add(w);
+  });
+  const streaks = [.1, .2, .3].map((y, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.3, .02, .02), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0 }));
+    m.position.set(-.55 - i * .08, y, i === 1 ? 0 : (i ? -.1 : .1)); g.add(m); return m; });
+  g.userData = { streaks, bodyMat, base: new THREE.Color(color) };
+  return g;
+}
+/* a balance: the left pan is "follow" (green), the right pan is "deviate" (red).
+   tilt > 0 pulls the follow pan down, tilt < 0 the deviate pan. */
+const PAN = { f: '#86c095', d: '#e0968c' };
+function balance() {
+  const g = new THREE.Group(), HALF = .36, DROP = .2;
+  const wood = toon('#8a7558'), brass = toon('#d8b15a');
+  const foot = outlined(new THREE.CylinderGeometry(.12, .14, .04, 20), wood, .012); foot.position.y = .02; g.add(foot);
+  const post = outlined(new THREE.CylinderGeometry(.022, .022, .5, 8), wood, .01); post.position.y = .27; g.add(post);
+  const pivot = new THREE.Group(); pivot.position.y = .52; g.add(pivot);
+  pivot.add(outlined(new THREE.BoxGeometry(HALF * 2 + .04, .035, .035), brass, .01));
+  const knob = outlined(new THREE.SphereGeometry(.04, 12, 8), brass, .01); g.add(knob); knob.position.y = .52;
+  const pans = ['f', 'd'].map(k => {
+    const p = new THREE.Group(); g.add(p);
+    const str = new THREE.Mesh(new THREE.BoxGeometry(.012, DROP, .012), flat(INK)); str.position.y = -DROP / 2; p.add(str);
+    const dish = outlined(new THREE.CylinderGeometry(.15, .1, .05, 20), toon(PAN[k]), .012); dish.position.y = -DROP; p.add(dish);
+    return p;
+  });
+  // weights sit on the pans: a gold block for what deviating gains, a dark block for the threat from above
+  const gain = outlined(new THREE.BoxGeometry(.13, .1, .13), toon('#e4b44a'), .01); pans[1].add(gain); gain.position.y = -DROP + .075;
+  const threat = outlined(new THREE.BoxGeometry(.15, .13, .15), toon('#3d4f72'), .01); pans[0].add(threat); threat.position.y = -DROP + .09;
+  function set(a) {
+    pivot.rotation.z = a;
+    pans[0].position.set(-HALF * Math.cos(a), .52 - HALF * Math.sin(a), 0);
+    pans[1].position.set(HALF * Math.cos(a), .52 + HALF * Math.sin(a), 0);
+  }
+  set(0);
+  g.userData = { set, pans, gain, threat, DROP };
+  return g;
+}
+const panAt = (b, k) => { const p = new THREE.Vector3(); b.userData.pans[k].getWorldPosition(p); p.y -= b.userData.DROP * b.scale.y; return p; };
+const sizeTo = (o, s) => o.scale.setScalar(Math.max(.001, s));
+
+/* ---------------- one diorama per canvas ---------------- */
+function makeScene(cell, build, view = {}) {
+  let canvas = cell.querySelector('canvas'); const labelsEl = cell.querySelector('.labels');
+  // GL contexts are scarce on phones: a panel holds one only while it is on or near the screen,
+  // and frees it when scrolled away (the scene itself is kept, so it resumes where it was).
+  const PHONE = matchMedia('(max-width: 600px)').matches;
+  let renderer = null;
+  function attach() {
+    if (renderer) return;
+    if (canvas.dataset.used) { const c = document.createElement('canvas'); c.style.cssText = canvas.style.cssText; canvas.replaceWith(c); canvas = c; }
+    canvas.dataset.used = '1';
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    renderer.setPixelRatio(Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setClearColor(0, 0);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    resize();
+  }
+  function detach() {
+    if (!renderer) return;
+    scene.traverse(o => { if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    renderer.dispose(); renderer.forceContextLoss(); renderer = null;
+  }
+  new IntersectionObserver(es => { es[es.length - 1].isIntersecting ? attach() : detach(); }, { rootMargin: '300px 0px' }).observe(cell);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfffbf2, 0xb9ad94, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(4, 10, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.bias = -.0005; sun.shadow.radius = 4;
+  scene.add(sun);
+  const table = outlined(new THREE.CylinderGeometry(3.0, 3.05, .28, 64), toon('#e9e3d5'), .04, false); table.position.y = -.14; scene.add(table);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.MeshToonMaterial({ color: 0xf7f3ea, map: GRAIN, gradientMap: BANDS }));
+  top.rotation.x = -Math.PI / 2; top.position.y = .005; top.receiveShadow = true; scene.add(top);
+  const catcher = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.ShadowMaterial({ opacity: .16, color: 0x3a2d18 }));
+  catcher.rotation.x = -Math.PI / 2; catcher.position.y = .01; catcher.receiveShadow = true; scene.add(catcher);
+
+  const camera = new THREE.PerspectiveCamera(28, 2, .1, 100);
+  const fitV = view.fitV ?? 3.05, fitH = view.fitH ?? 3.55, lookY = view.lookY ?? .35, lookZ = view.lookZ ?? .6;
+  function resize() {
+    const top = cell.querySelector('.ttl').offsetHeight + 10;
+    canvas.style.top = labelsEl.style.top = top + 'px';
+    canvas.style.height = `calc(100% - ${top}px)`;
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (renderer) renderer.setSize(w, h, false); camera.aspect = w / h;
+    const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ht = vt * camera.aspect;
+    // leave headroom above the scene for the labels, so tall figures stay below them
+    const head = Math.min(1, 30 / h), dv = fitV / (vt * (1 - head)), dh = fitH / ht, d = Math.max(dv, dh);
+    const shift = dv >= dh ? head * fitV * 1.15 : 0;
+    camera.position.set(0, d * .62, d * .79); camera.lookAt(0, lookY + shift, lookZ);
+    camera.updateProjectionMatrix();
+  }
+
+  // HTML overlays that follow 3D points
+  const tag = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; labelsEl.appendChild(d); return d; };
+  function put(el, p, op = 1, dx = 0, dy = 0) {
+    const q = p.clone().project(camera), w = canvas.clientWidth, h = canvas.clientHeight;
+    let x = (q.x + 1) / 2 * w + dx;
+    if (!el.classList.contains('glyph')) { const hw = el.offsetWidth / 2 + 6; x = Math.min(w - hw, Math.max(hw, x)); }   // keep labels inside the panel
+    el.style.left = x + 'px'; el.style.top = ((1 - q.y) / 2 * h + dy) + 'px';
+    el.style.opacity = op; el.style.visibility = op > .01 ? 'visible' : 'hidden';
+  }
+  const pop = (u, a, b = 99) => seg(u, a, a + .3) * (1 - seg(u, b, b + .3));   // fade in at a, out at b
+  const narrow = () => canvas.clientWidth < 480;
+
+  const ctx = { scene, camera, tag, put, pop, narrow };
+  const update = build(ctx);
+  function render(t) {
+    if (!renderer) return;
+    const u = ((t % CYCLE) + CYCLE) % CYCLE, fade = 1 - seg(u, END[0], END[1]);
+    update(u, t, fade);
+    renderer.render(scene, camera);
+    update.overlays && update.overlays(u, t, fade);
+  }
+  resize(); new ResizeObserver(resize).observe(cell);
+  return render;
+}
+
+/* tip a balance from a to b over [s, s+d], with a small settle at the end */
+function tip(u, s, d, a, b) {
+  const k = seg(u, s, s + d);
+  return a + (b - a) * ease(k) + .07 * Math.sin(seg(u, s + d * .7, s + d * 1.6) * Math.PI * 2) * (1 - seg(u, s + d * .7, s + d * 1.6)) * Math.sign(b - a);
+}
+const FOLLOW = .3, DEVIATE = -.32;
+
+/* ---------------- scene 1: the law points off equilibrium; the chain unravels from the top ---------------- */
+function offEquilibrium(c) {
+  // the chain descends from back-left to front-right: minister, chief, officer, then the driver's car
+  const SPOT = [['minister', -1.85, -.85, .75], ['chief', -.65, -.3, .5], ['officer', .55, .25, .25]];
+  const figs = SPOT.map(([r, x, z, h]) => {
+    const p = pedestal(h, .4); p.position.set(x, h / 2, z); c.scene.add(p);
+    const f = pawn(r); f.position.set(x, h, z); f.scale.setScalar(.82); f.rotation.y = -.25; c.scene.add(f); return f;
+  });
+  const CAR0 = V(1.6, .03, .9), DIR = V(.62, 0, .78).normalize();
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(.62, .02, 1.75), toon('#cfc8b9')); strip.receiveShadow = true;
+  strip.rotation.y = Math.atan2(DIR.x, DIR.z); strip.position.copy(CAR0).addScaledVector(DIR, .55); strip.position.y = .015; c.scene.add(strip);
+  const auto = car(); auto.position.copy(CAR0); auto.rotation.y = Math.atan2(-DIR.z, DIR.x); c.scene.add(auto);
+  const law = sign('do your duty', 1.3); law.position.set(1.45, 0, -1.25); law.rotation.y = -.25; c.scene.add(law);
+
+  // one balance above each member of the chain; the car's rides above the car
+  const SB = 1.15, scales = [...figs, auto].map(() => { const b = balance(); b.scale.setScalar(SB); c.scene.add(b); return b; });
+  const above = (i) => i < 3 ? V(figs[i].position.x, figs[i].position.y + 1.42, figs[i].position.z) : auto.position.clone().add(V(0, .5, 0));
+  // when each one deviates: the threat weight from above vanishes, the balance tips, the person greys and stops
+  const S = [1.0, 3.2, 5.2, 7.2];
+  const names = ['minister', 'chief', 'officer'].map(r => c.tag('pill', r)).concat([c.tag('pill', 'driver')]);
+  const pf = c.tag('pill pan f', 'follow'), pd = c.tag('pill pan d', 'deviate');
+  const gain = c.tag('pill gain up', '+ effort saved');
+  const nothreat = [1, 2, 3].map(() => c.tag('pill gain', 'no threat from above'));
+  const speeds = c.tag('pill no', 'speeds');
+  const moral = c.tag('pill no', 'a profitable deviation unravels the chain');
+  const GO = 9.2;
+  function update(u, t, fade) {
+    scales.forEach((b, i) => {
+      const s = S[i], B = b.userData;
+      b.position.copy(above(i));
+      // the minister has nobody above him: no threat on his follow pan, and a gain lands on the deviate pan
+      if (i === 0) {
+        sizeTo(B.threat, 0);
+        const drop = ease(seg(u, s - .5, s));
+        sizeTo(B.gain, drop); B.gain.position.y = -B.DROP + .075 + .5 * (1 - drop);
+        B.set(tip(u, s, .6, 0, DEVIATE));
+      } else {
+        sizeTo(B.threat, 1 - ease(seg(u, s - .4, s)));
+        B.set(tip(u, s, .6, FOLLOW, DEVIATE));
+      }
+      const grey = ease(seg(u, s + .7, s + 1.2));
+      if (i < 3) {
+        const f = figs[i]; f.userData.bodyMat.color.copy(f.userData.base).lerp(GREY, grey);
+        bobble(f, t, i); f.userData.bob.position.y = .035 + (f.userData.bob.position.y - .035) * (1 - grey);   // stops moving once it has deviated
+        f.userData.bob.rotation.x = -.12 * grey; look(f, .2 - .8 * grey, .1 - .7 * grey);
+        if (u > s - .1 && u < s + .4) f.userData.bob.position.y += .1 * hop(seg(u, s - .1, s + .4));
+      } else auto.userData.bodyMat.color.copy(auto.userData.base).lerp(GREY, grey * .6);
+    });
+    // the driver deviates last: the car speeds off down the road
+    const d = u < GO ? 0 : .9 * (u - GO) * (u - GO) + .2 * (u - GO), sp = u < GO ? 0 : 1.8 * (u - GO) + .2;
+    const inside = 1 - seg(d, 1.6, 1.95);
+    auto.position.copy(CAR0).addScaledVector(DIR, Math.min(d, 2));
+    sizeTo(auto, inside * fade);
+    auto.userData.streaks.forEach(s => { s.material.opacity = .55 * clamp((sp - .6) / 1.2) * inside * fade; });
+    sizeTo(scales[3], SB * inside * fade);
+    [0, 1, 2].forEach(i => sizeTo(scales[i], SB * fade));
+  }
+  update.overlays = (u, t, fade) => {
+    figs.forEach((f, i) => c.put(names[i], V(f.position.x, 0, f.position.z + .42), fade));
+    const cp = auto.position.clone(); cp.y = 0; cp.z += .3;
+    c.put(names[3], cp, (auto.scale.x > .5 ? 1 : 0) * fade, -6, 0);
+    const b0 = scales[0];
+    c.put(pf, panAt(b0, 0), fade, -14, 6); c.put(pd, panAt(b0, 1), fade, 16, 6);
+    c.put(gain, panAt(b0, 1).add(V(0, .45, 0)), c.pop(u, S[0] - .5, S[0] + 1.6) * fade, 16, 0);
+    nothreat.forEach((el, j) => c.put(el, panAt(scales[j + 1], 0), c.pop(u, S[j + 1] - .5, S[j + 1] + 1.3) * fade * (scales[j + 1].scale.x > .5 ? 1 : 0), -20, 8));
+    c.put(speeds, auto.position.clone().add(V(0, 0, .3)), c.pop(u, GO + .1, GO + 1.6) * fade, 0, 20);
+    c.put(moral, V(0, 0, 2.55), c.pop(u, GO + .8) * fade, 0, 6);
+  };
+  return update;
+}
+
+/* ---------------- scene 2: the law points to a self-enforcing equilibrium ---------------- */
+function selfEnforcing(c) {
+  // a two-lane road across the table: rightward traffic in the near lane, leftward in the far lane
+  const NEAR = 1.15, FAR = .35, RZ = (NEAR + FAR) / 2;
+  const road = new THREE.Group();
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(5.3, .02, 1.6), toon('#cfc8b9')); strip.receiveShadow = true; road.add(strip);
+  for (let x = -2.5; x <= 2.5; x += .5) { const d = new THREE.Mesh(new THREE.BoxGeometry(.24, .005, .04), flat(0xfbf8f0)); d.position.set(x, .012, 0); road.add(d); }
+  [-.77, .77].forEach(z => { const e = new THREE.Mesh(new THREE.BoxGeometry(5.3, .006, .03), flat(0xfbf8f0)); e.position.set(0, .012, z); road.add(e); });
+  road.position.set(0, .015, RZ); c.scene.add(road);
+  const law = sign('drive on the right', 1.6); law.position.set(0, 0, -.75); c.scene.add(law);
+
+  // cars loop round the road; 5.2 units per cycle so that the loop is seamless
+  const v = 5.2 / CYCLE, W = 2.6;
+  const wrap = x => ((x + W) % (2 * W) + 2 * W) % (2 * W) - W;
+  const MEET = 5.0, X0D = -2.0;
+  const xO0 = (X0D + v * MEET + 1.1) + v * MEET;                     // the oncoming car is 1.1 ahead of the deviant when it meets it
+  const specs = [
+    { col: '#d0503f', x0: X0D, dir: 1 },                            // the one who tries the left lane
+    { col: '#e4b44a', x0: X0D + W, dir: 1 },
+    { col: '#4f7fb8', x0: xO0, dir: -1 },                           // the oncoming car
+    { col: '#5fa07a', x0: xO0 - W, dir: -1 },
+  ];
+  const cars = specs.map(s => { const a = car(s.col); a.rotation.y = s.dir > 0 ? 0 : Math.PI; c.scene.add(a); const b = balance(); b.scale.setScalar(.85); c.scene.add(b); return { ...s, a, b }; });
+  const D = cars[0];
+  const pf = c.tag('pill pan f', 'follow'), pd = c.tag('pill pan d', 'deviate');
+  const bang = c.tag('glyph cross', '!');
+  const back = c.tag('pill yes up', 'back to the right');
+  const moral = c.tag('pill yes', 'no one gains by deviating alone');
+  const OUT = [3.6, 4.4], IN = [MEET, MEET + .6];
+  function update(u, t, fade) {
+    cars.forEach((k, i) => {
+      const x = wrap(k.x0 + k.dir * v * u);
+      let z = k.dir > 0 ? NEAR : FAR, yaw = 0;
+      if (k === D) {
+        const o = ease(seg(u, OUT[0], OUT[1])) * (1 - ease(seg(u, IN[0], IN[1])));
+        z = NEAR + (FAR - NEAR) * o;
+        yaw = .35 * (hop(seg(u, OUT[0], OUT[1])) - hop(seg(u, IN[0], IN[1])));
+      }
+      const inside = seg(Math.abs(x), 2.55, 2.25);
+      k.a.position.set(x, .03, z); k.a.rotation.y = (k.dir > 0 ? 0 : Math.PI) + yaw;
+      sizeTo(k.a, inside * fade);
+      k.b.position.set(x, .48, z); sizeTo(k.b, .85 * inside * fade);
+      sizeTo(k.b.userData.threat, 0);                                // no police here: nothing but the other drivers
+      // everyone's balance sits on "follow"; the deviant's wobbles toward "deviate", then falls back
+      let a = FOLLOW + .03 * Math.sin(t * 3 + i * 2);
+      if (k === D) {
+        const out = seg(u, OUT[0] - .3, OUT[1]), back = seg(u, IN[0] - .1, IN[1] + .4);
+        a = FOLLOW + (-.12 - FOLLOW) * ease(out) * (1 - ease(back)) + .1 * Math.sin(t * 12) * out * (1 - back);
+      }
+      k.b.userData.set(a);
+    });
+  }
+  update.overlays = (u, t, fade) => {
+    const op = fade * (D.a.scale.x > .5 ? 1 : 0);
+    c.put(pf, panAt(D.b, 0), op * c.pop(u, .2, IN[1] + 1.2), 0, 3); c.put(pd, panAt(D.b, 1), op * c.pop(u, .2, IN[1] + 1.2), 0, 3);
+    const mid = D.a.position.clone().lerp(cars[2].a.position, .5).add(V(0, .95, 0));
+    c.put(bang, mid, c.pop(u, MEET - .35, MEET + .6) * fade * (.85 + .15 * Math.sin(t * 20)));
+    c.put(back, D.a.position.clone().add(V(0, 1.0, 0)), c.pop(u, IN[1] - .1, IN[1] + 1.6) * fade);
+    c.put(moral, V(0, 0, 2.45), c.pop(u, IN[1] + 1.0) * fade, 0, 6);
+  };
+  return update;
+}
+
+/* ---------------- run ---------------- */
+let renders;
+try {
+  const cells = [...document.querySelectorAll('.cell')];
+  renders = [makeScene(cells[0], offEquilibrium, { fitV: 2.85, fitH: 3.05, lookY: .7, lookZ: .3 }),
+             makeScene(cells[1], selfEnforcing, { fitV: 2.1, fitH: 2.75, lookY: .4, lookZ: .45 })];
+} catch (e) { document.getElementById('fallback').style.display = 'grid'; throw e; }
+
+const qs = new URLSearchParams(location.search), frozen = qs.has('t');
+let offset = frozen ? parseFloat(qs.get('t')) : 0, t0 = performance.now() / 1000, playing = !frozen;
+const now = () => playing ? offset + performance.now() / 1000 - t0 : offset;
+const btn = document.getElementById('play');
+function setPlaying(p) { offset = now(); t0 = performance.now() / 1000; playing = p; btn.textContent = p ? '❚❚' : '▶'; btn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
+btn.onclick = () => setPlaying(!playing);
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+if (frozen) btn.textContent = '▶';
+(function loop() { const t = now(); renders.forEach(r => r(t)); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
